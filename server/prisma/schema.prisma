@@ -1,0 +1,331 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────────────────────────────────
+// ENUMS
+// ──────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  GESTOR
+  FISCAL
+  PUBLICO
+}
+
+enum TipoObra {
+  MOBILIDADE
+  INFRAESTRUTURA
+  EDIFICACAO
+  PAVIMENTACAO
+  SANEAMENTO
+}
+
+enum StatusObra {
+  PLANEJADA
+  EM_LICITACAO
+  EM_ANDAMENTO
+  PARALISADA
+  CONCLUIDA
+  CANCELADA
+}
+
+enum TipoManutencao {
+  CORRETIVA
+  PREVENTIVA
+  URGENTE
+  EMERGENCIAL
+}
+
+enum StatusManutencao {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+enum Prioridade {
+  BAIXA
+  MEDIA
+  ALTA
+  CRITICA
+}
+
+enum TipoLicitacao {
+  CONCORRENCIA
+  TOMADA_PRECOS
+  CONVITE
+  PREGAO_ELETRONICO
+  PREGAO_PRESENCIAL
+  DISPENSA
+  INEXIGIBILIDADE
+  RDC
+  CREDENCIAMENTO
+}
+
+enum CategoriaContrato {
+  OBRA
+  SERVICO_ENGENHARIA
+  SERVICO_COMUM
+  FORNECIMENTO
+  LOCACAO
+  OUTROS
+}
+
+enum StatusContrato {
+  PROPOSTA
+  ASSINADO
+  EM_EXECUCAO
+  SUSPENSO
+  RESCINDIDO
+  CONCLUIDO
+}
+
+enum TipoAditivo {
+  ADITIVO_PRAZO
+  ADITIVO_VALOR
+  ADITIVO_MISTO
+  REAJUSTE
+  REEQUILIBRIO
+  APOSTILAMENTO
+}
+
+enum CategoriaAnexo {
+  LICITACAO
+  CONTRATO
+  ADITIVO
+  MEDICAO
+  GERAL
+}
+
+enum FaseProjeto {
+  ESTUDO_PRELIMINAR
+  PROJETO_BASICO
+  PROJETO_EXECUTIVO
+  ORCAMENTO
+  CRONOGRAMA
+  APROVADO
+}
+
+enum StatusProjeto {
+  EM_ELABORACAO
+  EM_REVISAO
+  APROVADO
+  ARQUIVADO
+}
+
+// ──────────────────────────────────────────
+// MODELS
+// ──────────────────────────────────────────
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(PUBLICO)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  obras       Obra[]       @relation("ObraResponsavel")
+  manutencoes Manutencao[] @relation("ManutencaoResponsavel")
+  projetos    Projeto[]    @relation("ProjetoResponsavel")
+  diarios     Diario[]     @relation("DiarioFiscal")
+}
+
+model Obra {
+  id                 String     @id @default(uuid())
+  titulo             String
+  descricao          String?
+  tipo               TipoObra
+  status             StatusObra @default(PLANEJADA)
+  endereco           String?
+  bairro             String?
+  latitude           Float?
+  longitude          Float?
+  valor              Decimal?   @db.Decimal(15, 2)
+  percentualExecutado Float     @default(0)
+  dataInicio         DateTime?
+  previsaoFim        DateTime?
+  dataConclusao      DateTime?
+  responsavelId      String?
+  observacoes        String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  // ── Processo Licitatório ──────────────────────────────────────────
+  processoSei            String?
+  tipoLicitacao          TipoLicitacao?
+  dataBaseLicitacao      DateTime?
+  dataHomologacao        DateTime?
+  modalidadeObservacoes  String?
+  primeiraColocada       String?
+  valorPrimeiraColocada  Decimal? @db.Decimal(15, 2)
+  segundaColocada        String?
+  valorSegundaColocada   Decimal? @db.Decimal(15, 2)
+  terceiraColocada       String?
+  valorTerceiraColocada  Decimal? @db.Decimal(15, 2)
+
+  // ── Dados do Contrato ─────────────────────────────────────────────
+  numeroContrato         String?
+  categoriaContrato      CategoriaContrato?
+  objetoContrato         String?
+  dataAssinatura         DateTime?
+  vigenciaContrato       DateTime?
+  statusContrato         StatusContrato? @default(PROPOSTA)
+  fiscalContrato         String?
+  gestorContrato         String?
+  licencaAmbiental       Boolean @default(false)
+  numeroLicencaAmbiental String?
+  validadeLicencaAmb     DateTime?
+  orgaoLicenciadorAmb    String?
+
+  // ── Dados Financeiros ─────────────────────────────────────────────
+  valorContratado        Decimal? @db.Decimal(15, 2)
+  valorAditivo           Decimal? @db.Decimal(15, 2) @default(0)
+  valorSupressao         Decimal? @db.Decimal(15, 2) @default(0)
+  valorEmpenhado         Decimal? @db.Decimal(15, 2) @default(0)
+  fonteRecursosCodigo    String?
+  fonteRecursosDescricao String?
+  valorContrapartida     Decimal? @db.Decimal(15, 2) @default(0)
+  fonteContrapartida     String?
+
+  responsavel    User?           @relation("ObraResponsavel", fields: [responsavelId], references: [id])
+  diarios        Diario[]
+  aditivos       Aditivo[]
+  medicoes       Medicao[]
+  anexos         Anexo[]
+  planilhaItens  PlanilhaItem[]
+}
+
+model PlanilhaItem {
+  id            String   @id @default(uuid())
+  obraId        String
+  codigo        String   // "1.2.1.1.1"
+  nivel         Int      @default(1) // profundidade (1, 2, 3...)
+  discriminacao String
+  unidade       String?  // m², m³, un, kg... null para grupos
+  quantidade    Decimal? @db.Decimal(15, 4)
+  precoUnitario Decimal? @db.Decimal(15, 2)
+  precoTotal    Decimal  @db.Decimal(15, 2) @default(0)
+  isGrupo       Boolean  @default(false) // true para etapas/grupos sem PU/qtde
+  ordem         Int      // ordem original na planilha
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  obra Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@index([obraId, ordem])
+  @@index([obraId, codigo])
+}
+
+model Aditivo {
+  id            String      @id @default(uuid())
+  obraId        String
+  tipo          TipoAditivo
+  numero        String?
+  data          DateTime
+  valor         Decimal?    @db.Decimal(15, 2)
+  prazoDias     Int?
+  justificativa String?
+  processoSei   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  obra   Obra    @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  anexos Anexo[]
+}
+
+model Medicao {
+  id             String    @id @default(uuid())
+  obraId         String
+  mes            Int
+  ano            Int
+  valorProjetado Decimal?  @db.Decimal(15, 2)
+  valorMedido    Decimal?  @db.Decimal(15, 2)
+  dataMedicao    DateTime?
+  numeroMedicao  String?
+  observacoes    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  obra   Obra    @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  anexos Anexo[]
+
+  @@unique([obraId, mes, ano])
+}
+
+model Anexo {
+  id           String         @id @default(uuid())
+  obraId       String?
+  aditivoId    String?
+  medicaoId    String?
+  categoria    CategoriaAnexo
+  nomeOriginal String
+  caminho      String
+  mimeType     String
+  tamanho      Int
+  uploadedById String?
+  createdAt    DateTime       @default(now())
+
+  obra    Obra?    @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  aditivo Aditivo? @relation(fields: [aditivoId], references: [id], onDelete: Cascade)
+  medicao Medicao? @relation(fields: [medicaoId], references: [id], onDelete: Cascade)
+}
+
+model Manutencao {
+  id            String           @id @default(uuid())
+  titulo        String
+  descricao     String?
+  tipo          TipoManutencao
+  status        StatusManutencao @default(PENDENTE)
+  prioridade    Prioridade       @default(MEDIA)
+  endereco      String?
+  bairro        String?
+  latitude      Float?
+  longitude     Float?
+  dataAbertura  DateTime         @default(now())
+  dataConclusao DateTime?
+  responsavelId String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  responsavel User? @relation("ManutencaoResponsavel", fields: [responsavelId], references: [id])
+}
+
+model Projeto {
+  id             String        @id @default(uuid())
+  titulo         String
+  descricao      String?
+  fase           FaseProjeto   @default(ESTUDO_PRELIMINAR)
+  status         StatusProjeto @default(EM_ELABORACAO)
+  responsavelId  String?
+  valorEstimado  Decimal?      @db.Decimal(15, 2)
+  dataEntrega    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  responsavel User? @relation("ProjetoResponsavel", fields: [responsavelId], references: [id])
+}
+
+model Diario {
+  id          String   @id @default(uuid())
+  obraId      String
+  fiscalId    String
+  data        DateTime @default(now())
+  descricao   String
+  atividades  String[]
+  fotos       String[]
+  clima       String?
+  observacoes String?
+  createdAt   DateTime @default(now())
+
+  obra   Obra @relation(fields: [obraId], references: [id], onDelete: Cascade)
+  fiscal User @relation("DiarioFiscal", fields: [fiscalId], references: [id])
+}
